@@ -1,0 +1,647 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyChatApp</title>
+
+<style>
+* { box-sizing:border-box; }
+
+body {
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#eef2f8;
+}
+
+header {
+  background:#1769ff;
+  color:white;
+  padding:22px;
+  font-size:25px;
+  font-weight:bold;
+}
+
+.card {
+  background:white;
+  margin:18px;
+  padding:22px;
+  border-radius:18px;
+  box-shadow:0 5px 20px #ddd;
+}
+
+h2 { color:#1769ff; }
+
+input {
+  width:100%;
+  padding:14px;
+  margin:10px 0;
+  border:1px solid #ddd;
+  border-radius:10px;
+  font-size:16px;
+}
+
+button {
+  width:100%;
+  padding:14px;
+  margin-top:12px;
+  border:0;
+  border-radius:10px;
+  background:#1769ff;
+  color:white;
+  font-size:16px;
+}
+
+.link {
+  color:#1769ff;
+  text-align:center;
+  margin-top:20px;
+  cursor:pointer;
+}
+
+#home, #chatScreen {
+  display:none;
+}
+
+#status {
+  overflow-wrap:anywhere;
+  font-size:14px;
+}
+
+#messages {
+  height:350px;
+  overflow-y:auto;
+  background:#f1f5fb;
+  padding:12px;
+  border-radius:10px;
+}
+
+.message {
+  background:white;
+  padding:11px;
+  margin:8px 0;
+  border-radius:10px;
+  max-width:85%;
+  overflow-wrap:anywhere;
+}
+
+.myMessage {
+  background:#d7e7ff;
+  margin-left:auto;
+}
+
+.sender {
+  font-size:11px;
+  color:#666;
+  margin-bottom:5px;
+}
+</style>
+</head>
+
+<body>
+
+<header>MyChatApp ❤️</header>
+
+<!-- LOGIN -->
+
+<div class="card" id="loginScreen">
+
+  <h2>Welcome Back!</h2>
+  <p>Login to continue</p>
+
+  <input id="loginEmail"
+  type="email" placeholder="Enter Email">
+
+  <input id="loginPassword"
+  type="password" placeholder="Enter Password">
+
+  <button id="loginBtn">Login</button>
+
+  <div class="link" id="showSignup">
+    Create New Account
+  </div>
+
+</div>
+
+<!-- SIGNUP -->
+
+<div class="card" id="signupScreen"
+style="display:none">
+
+  <h2>Create Account</h2>
+
+  <input id="name" placeholder="Your Name">
+
+  <input id="signupEmail"
+  type="email" placeholder="Your Email">
+
+  <input id="signupPassword"
+  type="password"
+  placeholder="Create Password (6 characters minimum)">
+
+  <button id="signupBtn">Sign Up</button>
+
+  <div class="link" id="showLogin">
+    Already have an account? Login
+  </div>
+
+</div>
+
+<!-- HOME -->
+
+<div class="card" id="home">
+
+  <h2>Welcome! 🎉</h2>
+
+  <p id="welcome"></p>
+
+  <h3>Find Friends 💬</h3>
+
+  <input id="searchEmail"
+  type="email"
+  placeholder="Enter Registered User Email">
+
+  <button id="searchBtn">Search User</button>
+
+  <div id="searchResult"></div>
+
+  <button id="logoutBtn"
+  style="background:#e53935">
+    Logout
+  </button>
+
+</div>
+
+<!-- PRIVATE CHAT -->
+
+<div class="card" id="chatScreen">
+
+  <h2 id="chatTitle">Private Chat</h2>
+
+  <div id="messages"></div>
+
+  <input id="messageInput"
+  placeholder="Type your message...">
+
+  <button id="sendBtn">Send ❤️</button>
+
+  <button id="backBtn"
+  style="background:#777">
+    Back
+  </button>
+
+</div>
+
+<div class="card">
+  <p id="status">Ready to connect...</p>
+</div>
+
+<script type="module">
+
+import { initializeApp }
+from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut
+} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  addDoc,
+  onSnapshot,
+  orderBy,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+// FIREBASE CONFIG
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDZ84zsSoYuPajM_eQdSrAa7ZK9n1nGexY",
+  authDomain: "mychatapp-27a1a.firebaseapp.com",
+  projectId: "mychatapp-27a1a",
+  storageBucket: "mychatapp-27a1a.firebasestorage.app",
+  messagingSenderId: "870360882733",
+  appId: "1:870360882733:web:d3085174c44ddb71e0e2a4",
+  measurementId: "G-6FTN8D1WZD"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const $ = id => document.getElementById(id);
+
+let currentUser = null;
+let currentChatId = null;
+let chatUnsubscribe = null;
+
+function showStatus(message) {
+  $("status").textContent = message;
+}
+
+// SHOW SIGNUP
+
+$("showSignup").onclick = () => {
+  $("loginScreen").style.display = "none";
+  $("signupScreen").style.display = "block";
+};
+
+// SHOW LOGIN
+
+$("showLogin").onclick = () => {
+  $("signupScreen").style.display = "none";
+  $("loginScreen").style.display = "block";
+};
+
+// CREATE ACCOUNT
+
+$("signupBtn").onclick = async () => {
+
+  const name = $("name").value.trim();
+  const email = $("signupEmail").value.trim();
+  const password = $("signupPassword").value;
+
+  if (!name || !email || !password) {
+    showStatus("Please fill all details!");
+    return;
+  }
+
+  if (password.length < 6) {
+    showStatus("Password must be at least 6 characters!");
+    return;
+  }
+
+  try {
+
+    showStatus("Creating account...");
+
+    const result =
+      await createUserWithEmailAndPassword(
+        auth, email, password
+      );
+
+    await setDoc(
+      doc(db, "users", result.user.uid),
+      {
+        name: name,
+        email: email,
+        emailLower: email.toLowerCase(),
+        createdAt: serverTimestamp()
+      }
+    );
+
+    showStatus("Account created successfully!");
+
+  } catch (error) {
+    showStatus("Error: " + error.message);
+  }
+};
+
+// LOGIN
+
+$("loginBtn").onclick = async () => {
+
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPassword").value;
+
+  if (!email || !password) {
+    showStatus("Enter email and password!");
+    return;
+  }
+
+  try {
+
+    showStatus("Logging in...");
+
+    await signInWithEmailAndPassword(
+      auth, email, password
+    );
+
+    showStatus("Login successful!");
+
+  } catch (error) {
+    showStatus("Error: " + error.message);
+  }
+};
+
+// CHECK LOGIN
+
+onAuthStateChanged(auth, async user => {
+
+  currentUser = user;
+
+  if (user) {
+
+    $("loginScreen").style.display = "none";
+    $("signupScreen").style.display = "none";
+    $("home").style.display = "block";
+    $("chatScreen").style.display = "none";
+
+    $("welcome").textContent =
+      "Logged in as: " + user.email;
+
+    try {
+
+      await setDoc(
+        doc(db, "users", user.uid),
+        {
+          email: user.email,
+          emailLower: user.email.toLowerCase()
+        },
+        { merge:true }
+      );
+
+      showStatus("Firebase connected successfully!");
+
+    } catch (error) {
+      showStatus("Profile Error: " + error.message);
+    }
+
+  } else {
+
+    $("home").style.display = "none";
+    $("chatScreen").style.display = "none";
+    $("loginScreen").style.display = "block";
+
+    if (chatUnsubscribe) {
+      chatUnsubscribe();
+      chatUnsubscribe = null;
+    }
+
+    currentChatId = null;
+  }
+});
+
+// SEARCH REGISTERED USER
+
+$("searchBtn").onclick = async () => {
+
+  const email =
+    $("searchEmail").value.trim().toLowerCase();
+
+  if (!email) {
+    showStatus("Enter user's email!");
+    return;
+  }
+
+  if (!currentUser) return;
+
+  try {
+
+    showStatus("Searching user...");
+    $("searchResult").innerHTML = "";
+
+    const q = query(
+      collection(db, "users"),
+      where("emailLower", "==", email)
+    );
+
+    const result = await getDocs(q);
+
+    if (result.empty) {
+      showStatus("User not found. Register first!");
+      return;
+    }
+
+    let foundUser = null;
+
+    result.forEach(item => {
+
+      if (item.id !== currentUser.uid) {
+        foundUser = {
+          uid:item.id,
+          ...item.data()
+        };
+      }
+
+    });
+
+    if (!foundUser) {
+      showStatus("You cannot chat with yourself!");
+      return;
+    }
+
+    const button = document.createElement("button");
+
+    button.textContent =
+      "Open Chat with " +
+      (foundUser.name || foundUser.email);
+
+    button.onclick = () => openPrivateChat(foundUser);
+
+    $("searchResult").appendChild(button);
+
+    showStatus("Registered user found! ❤️");
+
+  } catch (error) {
+    showStatus("Search Error: " + error.message);
+  }
+};
+
+// OPEN PRIVATE CHAT
+
+async function openPrivateChat(otherUser) {
+
+  if (!currentUser) return;
+
+  try {
+
+    const ids = [
+      currentUser.uid,
+      otherUser.uid
+    ].sort();
+
+    const chatId = ids.join("__");
+
+    await setDoc(
+      doc(db, "chats", chatId),
+      {
+        participants: ids,
+        type: "private",
+        createdAt: serverTimestamp()
+      },
+      { merge:true }
+    );
+
+    currentChatId = chatId;
+
+    $("home").style.display = "none";
+    $("chatScreen").style.display = "block";
+
+    $("chatTitle").textContent =
+      "Chat with " +
+      (otherUser.name || otherUser.email);
+
+    listenMessages(chatId);
+
+    showStatus("Private Chat connected! ❤️");
+
+  } catch (error) {
+    showStatus("Chat Error: " + error.message);
+  }
+}
+
+// REAL-TIME MESSAGES
+
+function listenMessages(chatId) {
+
+  if (chatUnsubscribe) {
+    chatUnsubscribe();
+    chatUnsubscribe = null;
+  }
+
+  const messagesRef = collection(
+    db, "chats", chatId, "messages"
+  );
+
+  const q = query(
+    messagesRef,
+    orderBy("createdAt", "asc")
+  );
+
+  chatUnsubscribe = onSnapshot(
+    q,
+    snapshot => {
+
+      $("messages").innerHTML = "";
+
+      snapshot.forEach(item => {
+
+        const data = item.data();
+
+        const message = document.createElement("div");
+
+        message.className =
+          "message " +
+          (data.senderId === currentUser.uid
+            ? "myMessage" : "");
+
+        const sender = document.createElement("div");
+        sender.className = "sender";
+
+        sender.textContent =
+          data.senderId === currentUser.uid
+            ? "You"
+            : (data.senderName || "Friend");
+
+        const content = document.createElement("div");
+        content.textContent = data.text;
+
+        message.appendChild(sender);
+        message.appendChild(content);
+
+        $("messages").appendChild(message);
+
+      });
+
+      $("messages").scrollTop =
+        $("messages").scrollHeight;
+
+    },
+    error => {
+      showStatus("Message Error: " + error.message);
+    }
+  );
+}
+
+// SEND MESSAGE
+
+async function sendMessage() {
+
+  const text = $("messageInput").value.trim();
+
+  if (!text) return;
+
+  if (!currentUser || !currentChatId) {
+    showStatus("Open a chat first!");
+    return;
+  }
+
+  try {
+
+    await addDoc(
+      collection(
+        db, "chats", currentChatId, "messages"
+      ),
+      {
+        text:text,
+        senderId:currentUser.uid,
+        senderName:
+          currentUser.displayName || currentUser.email,
+        createdAt:serverTimestamp()
+      }
+    );
+
+    $("messageInput").value = "";
+
+    showStatus("Message sent! ❤️");
+
+  } catch (error) {
+    showStatus("Send Error: " + error.message);
+  }
+}
+
+$("sendBtn").onclick = sendMessage;
+
+$("messageInput").addEventListener(
+  "keydown", event => {
+    if (event.key === "Enter") {
+      sendMessage();
+    }
+  }
+);
+
+// BACK TO HOME
+
+$("backBtn").onclick = () => {
+
+  if (chatUnsubscribe) {
+    chatUnsubscribe();
+    chatUnsubscribe = null;
+  }
+
+  currentChatId = null;
+
+  $("chatScreen").style.display = "none";
+  $("home").style.display = "block";
+
+  showStatus("Back to home!");
+};
+
+// LOGOUT
+
+$("logoutBtn").onclick = async () => {
+
+  try {
+
+    if (chatUnsubscribe) {
+      chatUnsubscribe();
+      chatUnsubscribe = null;
+    }
+
+    currentChatId = null;
+
+    await signOut(auth);
+
+    showStatus("Logged out successfully!");
+
+  } catch (error) {
+    showStatus(error.message);
+  }
+};
+
+</script>
+
+</body>
+</html>
